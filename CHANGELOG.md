@@ -4,6 +4,14 @@ All notable changes to Strokes++ will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+### Fixed
+
+- Prevented mouse gestures from targeting the Windows 11 24H2 and later Quick Settings and
+  Notification Center panels, including the audio mixer.
+- Relinked and tested the Release executable with the shell-panel protection.
+
 
 ## [1.0.0]
 

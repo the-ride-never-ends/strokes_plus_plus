@@ -9,13 +9,15 @@
 namespace strokes::context {
 
 bool is_protected_shell_class(std::wstring_view class_name) noexcept {
-  // Windows 10 and older use NotifyIconOverflowWindow. Windows 11 hosts the same flyout in a
-  // XAML island with TopLevelWindowForOverflowXamlIsland as its top-level HWND.
+  // Windows 10 and older use NotifyIconOverflowWindow. Windows 11 hosts the hidden-icons flyout
+  // in a XAML island. Windows 11 24H2 and later use ControlCenterWindow for Quick Settings and
+  // Notification Center.
   constexpr std::array protected_classes{
       std::wstring_view{L"Shell_TrayWnd"},
       std::wstring_view{L"Shell_SecondaryTrayWnd"},
       std::wstring_view{L"NotifyIconOverflowWindow"},
       std::wstring_view{L"TopLevelWindowForOverflowXamlIsland"},
+      std::wstring_view{L"ControlCenterWindow"},
   };
   for (const auto candidate : protected_classes) {
     if (class_name == candidate) return true;

@@ -65,9 +65,9 @@ int main() {
   using namespace strokes;
   for (const auto class_name : {L"Shell_TrayWnd", L"Shell_SecondaryTrayWnd",
                                 L"NotifyIconOverflowWindow",
-                                L"TopLevelWindowForOverflowXamlIsland"}) {
+                                L"TopLevelWindowForOverflowXamlIsland", L"ControlCenterWindow"}) {
     check(context::is_protected_shell_class(class_name),
-          "taskbar and notification-overflow window classes are protected from gestures");
+          "taskbar and shell-panel window classes are protected from gestures");
   }
   check(!context::is_protected_shell_class(L"ApplicationFrameWindow") &&
             !context::is_protected_shell_class(L"Windows.UI.Core.CoreWindow"),
