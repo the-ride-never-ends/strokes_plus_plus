@@ -3,7 +3,9 @@ param(
     [ValidateSet('Debug', 'Release', 'RelWithDebInfo', 'MinSizeRel')]
     [string]$Configuration = 'Release',
 
-    [string]$BuildDirectory = 'build',
+    # Not 'build': VS Code's CMake Tools configures that directory with its own CMake, and a
+    # build tree must only ever be used by one CMake installation.
+    [string]$BuildDirectory = 'build-run',
 
     [string]$Generator = $env:CMAKE_GENERATOR,
 
@@ -15,6 +17,16 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+
+trap {
+    Write-Host "`nrun.ps1 failed: $($_.Exception.Message)" -ForegroundColor Red
+    # A script started from Explorer owns a console that closes the moment the script exits.
+    $parentId = (Get-CimInstance Win32_Process -Filter "ProcessId = $PID").ParentProcessId
+    if ((Get-Process -Id $parentId -ErrorAction SilentlyContinue).ProcessName -eq 'explorer') {
+        [void](Read-Host 'Press Enter to close')
+    }
+    exit 1
+}
 $repositoryRoot = Split-Path -Parent $PSCommandPath
 $minimumCMakeVersion = [version]'3.25'
 
@@ -89,6 +101,26 @@ function Find-CMake {
     throw "CMake $minimumCMakeVersion or newer was not found. Add it to PATH or set STROKES_CMAKE to cmake.exe."
 }
 
+# Throws when the build tree's cache was written by a CMake other than the selected one.
+function Assert-Cache {
+    param(
+        [Parameter(Mandatory)][string]$BuildPath,
+        [Parameter(Mandatory)][string]$CMake
+    )
+
+    $cache = Join-Path $BuildPath 'CMakeCache.txt'
+    if (-not (Test-Path -LiteralPath $cache -PathType Leaf)) { return }
+    $entry = Select-String -LiteralPath $cache -Pattern '^CMAKE_COMMAND:INTERNAL=(.+)$' |
+        Select-Object -First 1
+    if (-not $entry) { throw "The CMake cache has no CMAKE_COMMAND entry: $cache" }
+    $owner = [System.IO.Path]::GetFullPath($entry.Matches[0].Groups[1].Value.Trim())
+    if ($owner -ne [System.IO.Path]::GetFullPath($CMake)) {
+        throw ("$BuildPath was configured by $owner, but this script uses $CMake. " +
+               'A build tree must only be used by one CMake installation. Delete ' +
+               "$BuildPath, or pass -BuildDirectory to build somewhere else.")
+    }
+}
+
 function Invoke-Checked {
     param(
         [Parameter(Mandatory)][string]$Program,
@@ -126,31 +158,32 @@ $buildPath = if ([System.IO.Path]::IsPathRooted($BuildDirectory)) {
     Join-Path $repositoryRoot $BuildDirectory
 }
 
-function Test-ExecutableLocked {
-    param([string]$Path)
-    if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) { return $false }
-    try {
-        $stream = [System.IO.File]::Open($Path, 'Open', 'ReadWrite', 'None')
-        $stream.Dispose()
-        return $false
-    } catch [System.IO.IOException] {
-        return $true
-    }
-}
+$executable = [System.IO.Path]::GetFullPath(
+    (Join-Path $buildPath "$Configuration\StrokesPlusPlus.exe"))
 
-$requestedBuildPath = $buildPath
-for ($attempt = 0; $attempt -lt 10; $attempt++) {
-    $executable = Join-Path $buildPath "$Configuration\StrokesPlusPlus.exe"
-    if (-not (Test-ExecutableLocked $executable)) { break }
-    $buildPath = "$requestedBuildPath-staging$($attempt + 1)"
-    Write-Host "The application is running from $executable; building in $buildPath instead."
-}
-if (Test-ExecutableLocked (Join-Path $buildPath "$Configuration\StrokesPlusPlus.exe")) {
-    throw 'No unlocked build directory was found.'
+# The linker cannot replace an executable that is running, so stop the copy built here.
+Get-Process -Name StrokesPlusPlus -ErrorAction SilentlyContinue |
+    Where-Object { $_.Path -eq $executable } |
+    ForEach-Object {
+        Write-Host "Stopping the running copy of $executable (process $($_.Id))"
+        Stop-Process -Id $_.Id -Force
+        $_.WaitForExit()
+    }
+
+# Strokes++ allows one instance, so a new build would exit at once beside a copy from elsewhere.
+if (-not $NoRun) {
+    $other = Get-Process -Name StrokesPlusPlus -ErrorAction SilentlyContinue |
+        Select-Object -First 1
+    if ($other) {
+        throw ("Strokes++ is already running (process $($other.Id))" +
+               $(if ($other.Path) { " from $($other.Path)" }) +
+               '. Exit it from the notification area, then run this script again.')
+    }
 }
 
 $cmake = Find-CMake
 $ctest = Join-Path (Split-Path -Parent $cmake) 'ctest.exe'
+Assert-Cache -BuildPath $buildPath -CMake $cmake
 
 if (-not (Test-Path -LiteralPath (Join-Path $buildPath 'CMakeCache.txt'))) {
     Write-Host "Configuring Strokes++ in $buildPath"
@@ -171,7 +204,6 @@ if ($Test) {
 }
 
 if (-not $NoRun) {
-    $executable = Join-Path $buildPath "$Configuration\StrokesPlusPlus.exe"
     if (-not (Test-Path -LiteralPath $executable -PathType Leaf)) {
         throw "StrokesPlusPlus.exe was not produced at $executable"
     }

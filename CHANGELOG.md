@@ -11,6 +11,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Prevented mouse gestures from targeting the Windows 11 24H2 and later Quick Settings and
   Notification Center panels, including the audio mixer.
 - Relinked and tested the Release executable with the shell-panel protection.
+- Stopped `run.ps1` from sharing the `build` directory with VS Code's CMake Tools. The two used
+  different CMake installations on one build tree, and the script's configure step failed. The
+  script now builds in `build-run`, refuses a build tree configured by a different CMake with a
+  message that names both, and keeps its console open after a failure when started from Explorer.
+- Made a second `run.ps1` run rebuild incrementally and launch the new build. The script used to
+  move to a fresh `-staging` build directory whenever the previous build was still running, which
+  rebuilt everything from scratch and launched a copy that exited at once because Strokes++ allows
+  one instance. It now stops the copy running from its own build directory before building, and
+  stops with a message when a copy from anywhere else is running.
 
 
 ## [1.0.0]

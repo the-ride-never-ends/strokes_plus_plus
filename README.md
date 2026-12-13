@@ -57,7 +57,7 @@ From a Visual Studio Developer PowerShell:
 .\run.ps1
 ```
 
-That command configures the build when necessary, builds the Debug application, and starts it in the notification area. To build, run all tests, and then start it:
+That command configures the build when necessary, builds the Release application in `build-run`, and starts it in the notification area. A copy already running from `build-run` is stopped first so the build can replace it; a copy running from anywhere else stops the script with a message, because Strokes++ allows one instance and the new build would exit at once. It keeps its own build directory because VS Code's CMake Tools uses `build` with Visual Studio's bundled CMake, and one build directory must only ever be configured by one CMake installation; if `run.ps1` finds a directory configured by a different CMake, it stops and names both. To build, run all tests, and then start it:
 
 ```powershell
 .\run.ps1 -Test
@@ -72,12 +72,12 @@ To build and test without launching the application:
 The equivalent manual commands are:
 
 ```powershell
-cmake -S . -B build -A x64
-cmake --build build --config Debug
-ctest --test-dir build -C Debug --output-on-failure
+cmake -S . -B build-run -A x64
+cmake --build build-run --config Release
+ctest --test-dir build-run -C Release --output-on-failure
 ```
 
-Run `build/Debug/StrokesPlusPlus.exe` (or the equivalent configured build directory).
+Run `build-run/Release/StrokesPlusPlus.exe` (or the equivalent configured build directory).
 Recognition runs on an engine worker and actions run on a separate action worker. The engine waits
 for each action result before processing the next gesture.
 
